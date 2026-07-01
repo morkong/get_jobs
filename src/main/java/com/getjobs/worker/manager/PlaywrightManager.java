@@ -124,6 +124,12 @@ public class PlaywrightManager {
             playwright = Playwright.create();
             log.info("✓ Playwright引擎已启动");
 
+            // 注册 JVM ShutdownHook 确保进程结束时浏览器被关闭
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                log.info("JVM ShutdownHook：强制清理浏览器资源");
+                doCleanup();
+            }, "playwright-shutdown-hook"));
+
             // 创建浏览器实例，使用固定CDP端口7866，最大化启动
             browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
                     .setHeadless(false) // 非无头模式，可视化调试
@@ -1506,49 +1512,104 @@ public class PlaywrightManager {
     /**
      * 关闭Playwright实例
      * 在Spring容器销毁前自动执行
+     * 同时注册 JVM ShutdownHook 作为兜底，确保 Ctrl+C 也能清理
      */
     @PreDestroy
     public void destroy() {
-        log.info("开始关闭Playwright管理器...");
+        doCleanup();
+    }
 
-        try {
-            // 关闭所有页面
-            if (bossPage != null) {
-                bossPage.close();
-                log.info("Boss直聘页面已关闭");
-            }
-            if (liepinPage != null) {
-                liepinPage.close();
-                log.info("猎聘页面已关闭");
-            }
-            if (job51Page != null) {
-                job51Page.close();
-                log.info("51job页面已关闭");
-            }
-            if (zhilianPage != null) {
-                zhilianPage.close();
-                log.info("智联招聘页面已关闭");
-            }
+    private void doCleanup() {
+        log.info("开始关闭Playwright管理器和浏览器...");
 
-            // 关闭共享的BrowserContext
-            if (context != null) {
+        // 1. 关闭所有页面（每个页面独立 try-catch，避免互相影响）
+        closePageSafely(bossPage, "Boss直聘");
+        bossPage = null;
+        closePageSafely(liepinPage, "猎聘");
+        liepinPage = null;
+        closePageSafely(job51Page, "51job");
+        job51Page = null;
+        closePageSafely(zhilianPage, "智联招聘");
+        zhilianPage = null;
+
+        // 2. 关闭 BrowserContext
+        if (context != null) {
+            try {
                 context.close();
                 log.info("共享BrowserContext已关闭");
+            } catch (Exception e) {
+                log.warn("关闭BrowserContext时异常: {}", e.getMessage());
             }
+            context = null;
+        }
 
-            // 关闭浏览器
-            if (browser != null) {
+        // 3. 关闭浏览器（关闭浏览器窗口并结束进程）
+        if (browser != null) {
+            try {
                 browser.close();
                 log.info("浏览器已关闭");
+            } catch (Exception e) {
+                log.warn("关闭浏览器时异常: {}", e.getMessage());
             }
-            if (playwright != null) {
+            browser = null;
+        }
+
+        // 4. 关闭 Playwright 引擎
+        if (playwright != null) {
+            try {
                 playwright.close();
                 log.info("Playwright实例已关闭");
+            } catch (Exception e) {
+                log.warn("关闭Playwright时异常: {}", e.getMessage());
             }
+            playwright = null;
+        }
 
-            log.info("Playwright管理器关闭完成！");
+        // 5. 兜底：强制结束 Chrome 子进程（避免残留进程）
+        forceKillBrowserProcess();
+
+        log.info("Playwright管理器关闭完成！");
+    }
+
+    /**
+     * 安全关闭页面（不抛异常）
+     */
+    private void closePageSafely(Page page, String name) {
+        if (page == null) return;
+        try {
+            page.close();
+            log.info("{}页面已关闭", name);
         } catch (Exception e) {
-            log.error("关闭Playwright管理器时发生错误", e);
+            log.warn("关闭{}页面时异常: {}", name, e.getMessage());
+        }
+    }
+
+    /**
+     * 兜底：强制结束由 Playwright 启动的 Chrome 进程
+     */
+    private void forceKillBrowserProcess() {
+        try {
+            String os = System.getProperty("os.name").toLowerCase();
+            ProcessBuilder pb;
+            if (os.contains("win")) {
+                // 结束监听 CDP 端口 7866 的 Chrome 进程
+                pb = new ProcessBuilder("cmd", "/c",
+                        "for /f \"tokens=5\" %p in ('netstat -ano ^| findstr :7866 ^| findstr LISTENING') do taskkill /F /PID %p >nul 2>&1");
+                pb.start();
+                log.debug("已执行浏览器进程清理（Windows）");
+            } else if (os.contains("mac")) {
+                pb = new ProcessBuilder("bash", "-c",
+                        "lsof -ti:7866 | xargs kill -9 2>/dev/null; pkill -f 'chromium|chrome.*playwright' 2>/dev/null");
+                pb.start();
+                log.debug("已执行浏览器进程清理（macOS）");
+            } else {
+                pb = new ProcessBuilder("bash", "-c",
+                        "fuser -k 7866/tcp 2>/dev/null; pkill -f 'chromium|chrome.*playwright' 2>/dev/null");
+                pb.start();
+                log.debug("已执行浏览器进程清理（Linux）");
+            }
+        } catch (Exception e) {
+            log.debug("强制清理浏览器进程时异常（可忽略）: {}", e.getMessage());
         }
     }
 
