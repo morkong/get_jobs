@@ -70,13 +70,27 @@ git clone https://github.com/loks666/get_jobs.git
 cd get_jobs
 ```
 
-### 2️⃣ 环境配置:Gradle、JDK21
+### 2️⃣ 环境配置:Gradle、JDK21、Node.js
 
 - 目前程序自动判断系统环境，自动下载对应的chromedriver，并进行浏览器操作，需解决网络问题。
+- 前端项目需要 Node.js 环境（推荐 v22+）和 pnpm 包管理器。
 
 更多环境配置详情请点击：📚 [环境配置](https://github.com/loks666/get_jobs/wiki/环境配置)
 
-### 3️⃣ 网页端修改配置，并保存(一般默认即可,需要修改自己的地区和岗位)
+### 3️⃣ 编译前端项目
+
+```
+cd front
+pnpm install
+pnpm run build:prod
+```
+
+构建产物位于 `front/out/` 目录，后端启动后会自动检测并加载。
+
+> 💡 **提示**：前端项目的编译版本也会发布在 Release 页面，如不想启动前端，
+> 可将 `dist` 文件夹放到 `src/main/resources/` 下直接启动后端使用。
+
+### 4️⃣ 网页端修改配置，并保存(一般默认即可,需要修改自己的地区和岗位)
 
 - 🤖 AI配置
 
@@ -130,7 +144,7 @@ cd get_jobs
   > 智联招聘需要指定默认投递简历(在线简历 or 附件简历)，否则会投递失败
   > 只可微信扫码，请绑定微信账号
 
-### 4️⃣ 运行代码
+### 5️⃣ 运行代码
 
 - 🏃🏻‍♂️‍➡️ 运行启动类即可[GetJobsApplication.java](src/main/java/com/getjobs/GetJobsApplication.java)
 
