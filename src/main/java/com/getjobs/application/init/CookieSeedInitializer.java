@@ -1,12 +1,14 @@
 package com.getjobs.application.init;
 
 import com.getjobs.application.entity.CookieEntity;
+import com.getjobs.application.service.ConfigService;
 import com.getjobs.application.service.CookieService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -19,15 +21,29 @@ import java.util.List;
 public class CookieSeedInitializer implements CommandLineRunner {
 
     private final CookieService cookieService;
+    private final ConfigService configService;
+
+    private static final List<String> DEFAULT_PLATFORMS = List.of("boss", "liepin", "51job", "zhilian");
 
     /**
-     * 统一平台标识（与控制器/PlaywrightManager 保持一致）
+     * 从数据库读取启用的平台列表，若未配置则使用默认全部平台
      */
-    private static final List<String> PLATFORMS = List.of("boss", "liepin", "51job", "zhilian");
+    private List<String> getEnabledPlatforms() {
+        String enabledStr = configService.getConfigValue("PLATFORM_ENABLED");
+        if (enabledStr == null || enabledStr.isBlank()) {
+            return DEFAULT_PLATFORMS;
+        }
+        return Arrays.stream(enabledStr.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
 
     @Override
     public void run(String... args) {
-        for (String platform : PLATFORMS) {
+        List<String> enabledPlatforms = getEnabledPlatforms();
+        log.info("为启用的平台创建 Cookie 种子记录: {}", enabledPlatforms);
+        for (String platform : enabledPlatforms) {
             try {
                 CookieEntity existing = cookieService.getCookieByPlatform(platform);
                 if (existing == null) {

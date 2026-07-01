@@ -107,6 +107,24 @@ export default function BossPage() {
   const [showLogoutResultDialog, setShowLogoutResultDialog] = useState(false)
   const [logoutResult, setLogoutResult] = useState<{ success: boolean; message: string } | null>(null)
 
+  // 平台是否启用
+  const [platformEnabled, setPlatformEnabled] = useState(true)
+
+  // 检查平台是否启用
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/config`)
+        const data = await res.json()
+        if (data.success && data.data) {
+          const enabledStr = data.data.PLATFORM_ENABLED || 'boss,liepin,51job,zhilian'
+          const enabledList = enabledStr.split(',').map((s: string) => s.trim()).filter(Boolean)
+          setPlatformEnabled(enabledList.includes('boss'))
+        }
+      } catch { /* 默认启用 */ }
+    })()
+  }, [])
+
   useEffect(() => {
     fetchAllData()
 
@@ -547,12 +565,16 @@ export default function BossPage() {
       <PageHeader
         icon={<BiBriefcase className="text-2xl" />}
         title="Boss直聘配置"
-        subtitle="配置Boss直聘平台的求职参数"
+        subtitle={platformEnabled ? "配置Boss直聘平台的求职参数" : "该平台未启用，请在环境配置中开启"}
         iconClass="text-white"
-        accentBgClass="bg-teal-500"
+        accentBgClass={platformEnabled ? "bg-teal-500" : "bg-gray-400"}
         actions={
           <div className="flex items-center gap-2">
-            {checkingLogin ? (
+            {!platformEnabled ? (
+              <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
+                <BiPlay className="mr-1" /> 平台已禁用
+              </Button>
+            ) : checkingLogin ? (
               <Button size="sm" disabled className="rounded-full bg-gray-300 text-gray-600 cursor-not-allowed px-4 shadow">
                 <BiPlay className="mr-1" /> 检查登录中...
               </Button>
@@ -569,15 +591,24 @@ export default function BossPage() {
                 <BiPlay className="mr-1" /> 开始投递
               </Button>
             )}
-            <Button onClick={() => setShowLogoutDialog(true)} size="sm" className="rounded-full bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
+            <Button onClick={() => setShowLogoutDialog(true)} size="sm" disabled={!platformEnabled} className={`rounded-full px-4 shadow-lg transition-all duration-300 ${platformEnabled ? 'bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 hover:shadow-xl hover:scale-105 text-white' : 'bg-gray-300 text-gray-600 cursor-not-allowed'}`}>
               <BiLogOut className="mr-1" /> 退出登录
             </Button>
-            <Button onClick={() => handleSave(false)} size="sm" className="rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white px-4 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
+            <Button onClick={() => handleSave(false)} size="sm" disabled={!platformEnabled} className={`rounded-full px-4 shadow-lg transition-all duration-300 ${platformEnabled ? 'bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 hover:shadow-xl hover:scale-105 text-white' : 'bg-gray-300 text-gray-600 cursor-not-allowed'}`}>
               <BiSave className="mr-1" /> 保存配置
             </Button>
           </div>
         }
       />
+      {!platformEnabled && (
+        <Card className="border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 animate-in fade-in slide-in-from-bottom-5 duration-700">
+          <CardContent className="pt-6 pb-6">
+            <p className="text-sm text-amber-700 dark:text-amber-300 text-center">
+              该平台未启用，请在 <strong>环境配置 → 平台开关</strong> 中开启后重启应用。
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       <Tabs defaultValue="config" className="w-full">
         <TabsList className="grid w-full grid-cols-2">

@@ -2,6 +2,7 @@ package com.getjobs.worker.manager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.getjobs.application.entity.CookieEntity;
+import com.getjobs.application.service.ConfigService;
 import com.getjobs.application.service.CookieService;
 import com.microsoft.playwright.*;
 import com.microsoft.playwright.options.Cookie;
@@ -104,6 +105,9 @@ public class PlaywrightManager {
     @Autowired
     private CookieService cookieService;
 
+    @Autowired
+    private ConfigService configService;
+
     /**
      * 初始化Playwright实例（延迟初始化）
      */
@@ -138,35 +142,67 @@ public class PlaywrightManager {
             log.info("✓ BrowserContext已创建（所有平台共享）");
             injectBossInitScript(context);
 
-            // 顺序创建所有Page（避免并发创建Page导致的竞态条件）
-            log.info("开始创建所有平台的Page...");
-            bossPage = context.newPage();
-            bossPage.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ Boss Page已创建");
+            // 从数据库读取启用的平台列表
+            String enabledStr = configService.getConfigValue("PLATFORM_ENABLED");
+            if (enabledStr == null || enabledStr.isBlank()) {
+                enabledStr = "boss,liepin,51job,zhilian"; // 默认全部启用
+            }
+            List<String> enabledPlatforms = List.of(enabledStr.split(","))
+                    .stream()
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            log.info("启用的平台: {}", enabledPlatforms);
 
-            liepinPage = context.newPage();
-            liepinPage.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ 猎聘 Page已创建");
+            if (enabledPlatforms.isEmpty()) {
+                log.warn("所有平台均已禁用！浏览器将启动但无标签页");
+            }
 
-            job51Page = context.newPage();
-            job51Page.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ 51job Page已创建");
+            // 按需创建各平台的Page（避免为禁用的平台创建不必要的标签页）
+            log.info("按需创建平台Page...");
+            if (enabledPlatforms.contains("boss")) {
+                bossPage = context.newPage();
+                bossPage.setDefaultTimeout(DEFAULT_TIMEOUT);
+                log.info("✓ Boss Page已创建");
+            }
+            if (enabledPlatforms.contains("liepin")) {
+                liepinPage = context.newPage();
+                liepinPage.setDefaultTimeout(DEFAULT_TIMEOUT);
+                log.info("✓ 猎聘 Page已创建");
+            }
+            if (enabledPlatforms.contains("51job")) {
+                job51Page = context.newPage();
+                job51Page.setDefaultTimeout(DEFAULT_TIMEOUT);
+                log.info("✓ 51job Page已创建");
+            }
+            if (enabledPlatforms.contains("zhilian")) {
+                zhilianPage = context.newPage();
+                zhilianPage.setDefaultTimeout(DEFAULT_TIMEOUT);
+                log.info("✓ 智联招聘 Page已创建");
+            }
 
-            zhilianPage = context.newPage();
-            zhilianPage.setDefaultTimeout(DEFAULT_TIMEOUT);
-            log.info("✓ 智联招聘 Page已创建");
+            // 按需并发执行各平台的初始化逻辑
+            log.info("开始并发初始化启用的平台...");
+            List<CompletableFuture<Void>> futures = new ArrayList<>();
+            if (enabledPlatforms.contains("boss")) {
+                futures.add(CompletableFuture.runAsync(this::setupBossPlatform));
+            }
+            if (enabledPlatforms.contains("liepin")) {
+                futures.add(CompletableFuture.runAsync(this::setupLiepinPlatform));
+            }
+            if (enabledPlatforms.contains("51job")) {
+                futures.add(CompletableFuture.runAsync(this::setup51jobPlatform));
+            }
+            if (enabledPlatforms.contains("zhilian")) {
+                futures.add(CompletableFuture.runAsync(this::setupZhilianPlatform));
+            }
 
-            // 并发执行各平台的初始化逻辑（导航、Cookie加载等）
-            log.info("开始并发初始化所有平台...");
-            CompletableFuture<Void> bossFuture = CompletableFuture.runAsync(this::setupBossPlatform);
-            CompletableFuture<Void> liepinFuture = CompletableFuture.runAsync(this::setupLiepinPlatform);
-            CompletableFuture<Void> job51Future = CompletableFuture.runAsync(this::setup51jobPlatform);
-            CompletableFuture<Void> zhilianFuture = CompletableFuture.runAsync(this::setupZhilianPlatform);
+            // 等待所有启用的平台初始化完成
+            if (!futures.isEmpty()) {
+                CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+            }
 
-            // 等待所有平台初始化完成
-            CompletableFuture.allOf(bossFuture, liepinFuture, job51Future, zhilianFuture).join();
-
-            log.info("✓ 浏览器自动化引擎初始化完成（所有平台已并发启动）");
+            log.info("✓ 浏览器自动化引擎初始化完成（已启用平台: {}）", enabledPlatforms);
             log.info("========================================");
         } catch (Exception e) {
             log.error("✗ 浏览器自动化引擎初始化失败", e);
@@ -1520,7 +1556,7 @@ public class PlaywrightManager {
      * 检查Playwright是否已初始化
      */
     public boolean isInitialized() {
-        return playwright != null && browser != null && bossPage != null;
+        return playwright != null && browser != null && (bossPage != null || liepinPage != null || job51Page != null || zhilianPage != null);
     }
 
     /**

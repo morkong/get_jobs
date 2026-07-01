@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.getjobs.application.entity.CookieEntity;
 import com.getjobs.application.entity.Job51ConfigEntity;
 import com.getjobs.application.entity.Job51OptionEntity;
+import com.getjobs.application.service.ConfigService;
 import com.getjobs.application.service.CookieService;
 import com.getjobs.application.service.Job51Service;
 import com.getjobs.worker.manager.PlaywrightManager;
@@ -46,6 +47,7 @@ public class JobController {
     private final Job51JobService job51JobService;
     private final PlaywrightManager playwrightManager;
     private final CookieService cookieService;
+    private final ConfigService configService;
 
     // SSE emitter lists
     private final List<SseEmitter> job51ProgressEmitters = new CopyOnWriteArrayList<>();
@@ -109,10 +111,13 @@ public class JobController {
         });
 
         try {
-            boolean bossLoggedIn = playwrightManager.isLoggedIn("boss");
-            boolean liepinLoggedIn = playwrightManager.isLoggedIn("liepin");
-            boolean job51LoggedIn = playwrightManager.isLoggedIn("51job");
-            boolean zhilianLoggedIn = playwrightManager.isLoggedIn("zhilian");
+            // 读取启用的平台列表，禁用平台返回 false
+            java.util.List<String> enabledPlatforms = getEnabledPlatforms();
+
+            boolean bossLoggedIn = enabledPlatforms.contains("boss") && playwrightManager.isLoggedIn("boss");
+            boolean liepinLoggedIn = enabledPlatforms.contains("liepin") && playwrightManager.isLoggedIn("liepin");
+            boolean job51LoggedIn = enabledPlatforms.contains("51job") && playwrightManager.isLoggedIn("51job");
+            boolean zhilianLoggedIn = enabledPlatforms.contains("zhilian") && playwrightManager.isLoggedIn("zhilian");
 
             emitter.send(SseEmitter.event()
                     .name("connected")
@@ -128,6 +133,20 @@ public class JobController {
         }
 
         return emitter;
+    }
+
+    /**
+     * 从数据库读取启用的平台列表，若未配置则默认全部启用
+     */
+    private java.util.List<String> getEnabledPlatforms() {
+        String enabledStr = configService.getConfigValue("PLATFORM_ENABLED");
+        if (enabledStr == null || enabledStr.isBlank()) {
+            return java.util.List.of("boss", "liepin", "51job", "zhilian");
+        }
+        return java.util.Arrays.stream(enabledStr.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 
     private void sendJob51Progress(JobProgressMessage message) {

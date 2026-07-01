@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { BiSave, BiKey, BiLinkExternal, BiCodeAlt, BiInfoCircle } from 'react-icons/bi'
+import { BiSave, BiKey, BiLinkExternal, BiCodeAlt, BiInfoCircle, BiCog } from 'react-icons/bi'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -24,6 +24,14 @@ export default function EnvConfig() {
   const [saving, setSaving] = useState(false)
   const [showSaveDialog, setShowSaveDialog] = useState(false)
   const [saveResult, setSaveResult] = useState<{ success: boolean; message: string } | null>(null)
+
+  // 平台开关状态
+  const [platforms, setPlatforms] = useState({
+    boss: true,
+    liepin: true,
+    job51: true,
+    zhilian: true,
+  })
 
   // 从数据库加载配置
   const fetchConfig = async () => {
@@ -54,6 +62,15 @@ export default function EnvConfig() {
             return val === '1' || val === 'true' ? 1 : 0
           })(),
         })
+        // 解析平台开关
+        const enabledStr = result.data.PLATFORM_ENABLED || 'boss,liepin,51job,zhilian'
+        const enabledList = enabledStr.split(',').map((s: string) => s.trim()).filter(Boolean)
+        setPlatforms({
+          boss: enabledList.includes('boss'),
+          liepin: enabledList.includes('liepin'),
+          job51: enabledList.includes('51job'),
+          zhilian: enabledList.includes('zhilian'),
+        })
       }
     } catch (error) {
       console.error('获取配置失败:', error)
@@ -71,12 +88,18 @@ export default function EnvConfig() {
     try {
       setSaving(true)
 
-      const configMap = {
+      const configMap: Record<string, string> = {
         HOOK_URL: envConfig.hookUrl,
         BASE_URL: envConfig.baseUrl,
         API_KEY: envConfig.apiKey,
         MODEL: envConfig.model,
         BOT_IS_SEND: String(envConfig.botIsSend ?? 0),
+        PLATFORM_ENABLED: ['boss', 'liepin', '51job', 'zhilian']
+          .filter((k) => {
+            if (k === '51job') return platforms.job51
+            return platforms[k as keyof typeof platforms] ?? false
+          })
+          .join(','),
       }
 
       const response = await fetch(`${API_BASE}/api/config`, {
@@ -178,8 +201,54 @@ export default function EnvConfig() {
           </CardContent>
         </Card>
 
-        {/* API 配置 */}
+        {/* 平台开关 */}
         <Card className="animate-in fade-in slide-in-from-bottom-6 duration-700">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BiCog className="text-primary" />
+              平台开关
+            </CardTitle>
+            <CardDescription>选择启动时需要打开的招聘平台（重启后生效）</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {[
+                { key: 'boss', label: 'Boss直聘', color: 'bg-teal-500' },
+                { key: 'liepin', label: '猎聘', color: 'bg-purple-500' },
+                { key: 'job51', label: '51job', color: 'bg-blue-500' },
+                { key: 'zhilian', label: '智联招聘', color: 'bg-cyan-500' },
+              ].map(({ key, label, color }) => {
+                const enabled = platforms[key as keyof typeof platforms] ?? false
+                return (
+                  <div key={key} className="flex items-center justify-between py-1">
+                    <div className="flex items-center gap-3">
+                      <span className={`w-3 h-3 rounded-full ${color}`} />
+                      <Label className="text-sm font-medium cursor-pointer" onClick={() => setPlatforms({ ...platforms, [key]: !enabled })}>
+                        {label}
+                      </Label>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`${label}开关`}
+                      onClick={() => setPlatforms({ ...platforms, [key]: !enabled })}
+                      className={`relative inline-flex h-7 w-14 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400/40 border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,.25)] ${enabled ? 'bg-emerald-500/80 hover:bg-emerald-500' : 'bg-white/10 hover:bg-white/15'}`}
+                    >
+                      <span
+                        className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-7' : 'translate-x-0'}`}
+                      />
+                    </button>
+                  </div>
+                )
+              })}
+              <p className="text-xs text-muted-foreground pt-2">
+                关闭的平台将不会在启动时打开浏览器标签页，也不会推送登录状态。修改后需重启应用生效。
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* API 配置 */}
+        <Card className="animate-in fade-in slide-in-from-bottom-7 duration-700">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BiCodeAlt className="text-primary" />
