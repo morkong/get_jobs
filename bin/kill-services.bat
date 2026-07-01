@@ -7,7 +7,9 @@ set SCRIPT_DIR=%~dp0
 for %%A in ("%SCRIPT_DIR%..") do set ROOT=%%~fA
 set FRONT=%ROOT%\front
 set LOCK=%FRONT%\.next\dev\lock
-set PORTS=6866 6868 8888
+if not defined BACKEND_PORT set BACKEND_PORT=8081
+if not defined FRONTEND_PORT set FRONTEND_PORT=6866
+set PORTS=%FRONTEND_PORT% 6868 %BACKEND_PORT%
 
 echo ===============================================
 echo 关闭端口进程: %PORTS%

@@ -73,6 +73,6 @@ tasks.named<BootRun>("bootRun") {
     systemProperty("sun.stderr.encoding", "UTF-8")
     // 示例：把当天日期传给日志或应用
     systemProperty("LOG_DATE", LocalDate.now().toString())
-    // 可选：对齐端口
-    // systemProperty("server.port", "8888")
+    // 对齐端口：优先读取 SERVER_PORT 环境变量，默认 8081
+    systemProperty("server.port", System.getenv("SERVER_PORT") ?: "8081")
 }

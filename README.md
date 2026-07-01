@@ -136,6 +136,39 @@ cd get_jobs
 
 ---
 
+### 🔧 后端服务地址配置
+
+前端通过环境变量 `API_BASE_URL` 连接后端，默认值为 `http://localhost:8081`。
+
+**修改后端端口：**
+
+1. 修改 `src/main/resources/application.yaml` 中的 `server.port`
+2. 同步修改 `front/server.config.js` 中的 `api.baseUrl`
+
+```yaml
+# src/main/resources/application.yaml
+server:
+  port: 8081  # 修改为你需要的端口
+```
+
+```js
+// front/server.config.js
+api: {
+  baseUrl: 'http://localhost:8081',  // 与后端端口保持一致
+}
+```
+
+**自定义 API 地址：**
+
+- **开发时**：修改 `front/server.config.js` 后重新构建前端（`pnpm run build:prod`）
+- **运行时**：设置环境变量 `API_BASE_URL=http://your-backend:port` 可覆盖默认值
+- **静态部署**：`API_BASE_URL` 在构建时通过 `next.config.ts` 注入，修改后需重新构建
+
+> 💡 提示：前端所有页面均通过 `process.env.API_BASE_URL` 获取后端地址，不再硬编码。  
+> 如前端提示"获取配置失败，请检查后端服务是否正常运行"，请确认后端端口与前端配置一致。
+
+---
+
 ### 运行截图
 
 ![运行日志.png](doc/imgs/%E8%BF%90%E8%A1%8C%E6%97%A5%E5%BF%97.png)

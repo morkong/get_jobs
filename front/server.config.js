@@ -26,8 +26,8 @@ module.exports = {
 
   // API 配置（如果需要在构建时使用）
   api: {
-    // 后端 API 地址固定在 8888 端口
-    baseUrl: 'http://localhost:8888',
+    // 后端 API 地址（通过 next.config.ts 注入为 API_BASE_URL 环境变量）
+    baseUrl: 'http://localhost:8081',
   },
 
   // 其他自定义配置
